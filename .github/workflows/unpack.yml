@@ -1,0 +1,19 @@
+name: Unpack Project
+on: [push]
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          unzip -o StatusBarOverlay.zip -d temp_extract
+          find . -maxdepth 1 ! -name '.' ! -name '.git' ! -name 'temp_extract' -exec rm -rf {} +
+          cp -r temp_extract/StatusBarOverlay/* temp_extract/StatusBarOverlay/.github .
+          rm -rf temp_extract
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add -A
+          git commit -m "Unpack clean project"
+          git push
