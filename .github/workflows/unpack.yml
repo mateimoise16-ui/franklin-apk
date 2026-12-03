@@ -8,9 +8,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          unzip -o StatusBarOverlay.zip -d temp_extract
+          ZIP_FILE=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: No zip file found in repo!"
+            ls -la
+            exit 1
+          fi
+          unzip -o "$ZIP_FILE" -d temp_extract
+          SRC_DIR=$(dirname $(find temp_extract -name "settings.gradle.kts" | head -n 1))
           find . -maxdepth 1 ! -name '.' ! -name '.git' ! -name 'temp_extract' -exec rm -rf {} +
-          cp -r temp_extract/StatusBarOverlay/* temp_extract/StatusBarOverlay/.github .
+          cp -r "$SRC_DIR"/. .
           rm -rf temp_extract
           git config user.name "github-actions"
           git config user.email "actions@github.com"
