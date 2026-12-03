@@ -14,7 +14,12 @@ jobs:
           cp -r "$SRC_DIR"/* .
           rm -rf temp_extract
 
-          sed -i 's/com.example.statusbaroverlay/com.example.franklinnavbar/g' app/build.gradle.kts
+          # Auto-detect exact Kotlin source folder and package name
+          MAIN_KT=$(find app/src/main/java -name "MainActivity.kt" | head -n 1)
+          PKG_DIR=$(dirname "$MAIN_KT")
+          PKG_NAME=$(grep "^package " "$MAIN_KT" | awk '{print $2}')
+
+          sed -i 's/applicationId = .*/applicationId = "com.example.franklinnavbar"/' app/build.gradle.kts
           sed -i 's/StatusBarOverlay/FranklinNavBar/g' app/src/main/res/values/strings.xml 2>/dev/null || true
 
           # 1. Replace bar.xml with Franklin's Green GTA V Bottom Nav Bar
@@ -74,8 +79,8 @@ jobs:
               android:description="@string/app_name" />
           EOF
 
-          cat << 'EOF' > app/src/main/java/com/example/statusbaroverlay/NavAccessibilityService.kt
-          package com.example.statusbaroverlay
+          cat << EOF > "$PKG_DIR/NavAccessibilityService.kt"
+          package $PKG_NAME
 
           import android.accessibilityservice.AccessibilityService
           import android.content.Intent
@@ -97,8 +102,8 @@ jobs:
           EOF
 
           # 3. Rewrite BarService.kt to pin at Gravity.BOTTOM and handle taps
-          cat << 'EOF' > app/src/main/java/com/example/statusbaroverlay/BarService.kt
-          package com.example.statusbaroverlay
+          cat << EOF > "$PKG_DIR/BarService.kt"
+          package $PKG_NAME
 
           import android.app.NotificationChannel
           import android.app.NotificationManager
@@ -164,7 +169,7 @@ jobs:
           EOF
 
           # 4. Register the AccessibilityService in AndroidManifest.xml
-          sed -i 's|</application>|    <service android:name="com.example.statusbaroverlay.NavAccessibilityService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true"><intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter><meta-data android:name="android.accessibilityservice" android:resource="@xml/nav_accessibility" /></service>\n</application>|' app/src/main/AndroidManifest.xml
+          sed -i "s|</application>|    <service android:name=\"$PKG_NAME.NavAccessibilityService\" android:permission=\"android.permission.BIND_ACCESSIBILITY_SERVICE\" android:exported=\"true\"><intent-filter><action android:name=\"android.accessibilityservice.AccessibilityService\" /></intent-filter><meta-data android:name=\"android.accessibilityservice\" android:resource=\"@xml/nav_accessibility\" /></service>\n</application>|" app/src/main/AndroidManifest.xml
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
