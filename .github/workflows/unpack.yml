@@ -23,7 +23,7 @@ jobs:
 
           strings_file = "app/src/main/res/values/strings.xml"
           if os.path.exists(strings_file):
-              open(strings_file, "w").write(open(strings_file).read().replace("StatusBarOverlay", "FranklinNavBar"))
+              open(strings_file, "w").write(open(strings_file).read().replace("Status Bar", "Franklin Nav Bar").replace("StatusBarOverlay", "FranklinNavBar"))
 
           main_kt = glob.glob("app/src/main/java/**/MainActivity.kt", recursive=True)[0]
           pkg_dir = os.path.dirname(main_kt)
@@ -55,16 +55,14 @@ jobs:
           open(main_kt, "w").write(
               f"package {pkg_name}\n"
               "import android.app.Activity\nimport android.content.Intent\nimport android.graphics.Color\n"
-              "import android.net.Uri\nimport android.os.Build\nimport android.os.Bundle\nimport android.provider.Settings\n"
-              "import android.view.Gravity\nimport android.widget.Button\nimport android.widget.LinearLayout\nimport android.widget.TextView\n"
+              "import android.os.Bundle\nimport android.provider.Settings\nimport android.view.Gravity\n"
+              "import android.widget.Button\nimport android.widget.LinearLayout\nimport android.widget.TextView\n"
               "class MainActivity : Activity() {\n"
               "  override fun onCreate(savedInstanceState: Bundle?) {\n"
               "    super.onCreate(savedInstanceState)\n"
               "    val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setBackgroundColor(Color.parseColor(\"#1A2618\")); setPadding(48,48,48,48) }\n"
               "    root.addView(TextView(this).apply { text = \"FRANKLIN GTA V NAV BAR\"; textSize = 22f; setTextColor(Color.parseColor(\"#98FF85\")); gravity = Gravity.CENTER })\n"
-              "    root.addView(Button(this).apply { text = \"1. Grant Overlay Permission\"; setOnClickListener { if (!Settings.canDrawOverlays(this@MainActivity)) startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse(\"package:$packageName\"))) } })\n"
-              "    root.addView(Button(this).apply { text = \"2. Enable Accessibility\"; setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } })\n"
-              "    root.addView(Button(this).apply { text = \"3. Start Franklin Nav Bar\"; setOnClickListener { val i = Intent(this@MainActivity, BarService::class.java); if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i) else startService(i) } })\n"
+              "    root.addView(Button(this).apply { text = \"Enable Franklin Nav Bar in Accessibility\"; setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } })\n"
               "    setContentView(root)\n"
               "  }\n"
               "}\n"
@@ -72,47 +70,31 @@ jobs:
 
           open(f"{pkg_dir}/NavAccessibilityService.kt", "w").write(
               f"package {pkg_name}\n"
-              "import android.accessibilityservice.AccessibilityService\nimport android.content.Intent\nimport android.view.accessibility.AccessibilityEvent\n"
+              "import android.accessibilityservice.AccessibilityService\nimport android.graphics.PixelFormat\n"
+              "import android.view.Gravity\nimport android.view.LayoutInflater\nimport android.view.View\n"
+              "import android.view.WindowManager\nimport android.view.accessibility.AccessibilityEvent\n"
               "class NavAccessibilityService : AccessibilityService() {\n"
+              "  private var wm: WindowManager? = null\n  private var barView: View? = null\n"
               "  override fun onAccessibilityEvent(event: AccessibilityEvent?) {}\n"
               "  override fun onInterrupt() {}\n"
-              "  override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {\n"
-              "    when (intent?.action) {\n"
-              "      \"ACTION_BACK\" -> performGlobalAction(GLOBAL_ACTION_BACK)\n"
-              "      \"ACTION_HOME\" -> performGlobalAction(GLOBAL_ACTION_HOME)\n"
-              "      \"ACTION_RECENTS\" -> performGlobalAction(GLOBAL_ACTION_RECENTS)\n"
-              "    }\n"
-              "    return super.onStartCommand(intent, flags, startId)\n"
+              "  override fun onServiceConnected() {\n"
+              "    super.onServiceConnected()\n"
+              "    wm = getSystemService(WINDOW_SERVICE) as WindowManager\n"
+              "    barView = LayoutInflater.from(this).inflate(R.layout.bar, null)\n"
+              "    val params = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT)\n"
+              "    params.gravity = Gravity.BOTTOM\n"
+              "    barView?.findViewById<View>(R.id.btn_back)?.setOnClickListener { performGlobalAction(GLOBAL_ACTION_BACK) }\n"
+              "    barView?.findViewById<View>(R.id.btn_home)?.setOnClickListener { performGlobalAction(GLOBAL_ACTION_HOME) }\n"
+              "    barView?.findViewById<View>(R.id.btn_recents)?.setOnClickListener { performGlobalAction(GLOBAL_ACTION_RECENTS) }\n"
+              "    wm?.addView(barView, params)\n"
               "  }\n"
+              "  override fun onDestroy() { super.onDestroy(); barView?.let { wm?.removeView(it) } }\n"
               "}\n"
           )
 
           open(f"{pkg_dir}/BarService.kt", "w").write(
-              f"package {pkg_name}\n"
-              "import android.app.Notification\nimport android.app.NotificationChannel\nimport android.app.NotificationManager\n"
-              "import android.app.Service\nimport android.content.Intent\nimport android.graphics.PixelFormat\nimport android.os.Build\n"
-              "import android.os.IBinder\nimport android.view.Gravity\nimport android.view.LayoutInflater\nimport android.view.View\nimport android.view.WindowManager\n"
-              "class BarService : Service() {\n"
-              "  private lateinit var wm: WindowManager\n  private lateinit var barView: View\n"
-              "  override fun onBind(intent: Intent?): IBinder? = null\n"
-              "  override fun onCreate() {\n"
-              "    super.onCreate()\n"
-              "    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {\n"
-              "      val ch = NotificationChannel(\"nav_bar\", \"Franklin Nav Bar\", NotificationManager.IMPORTANCE_LOW)\n"
-              "      getSystemService(NotificationManager::class.java).createNotificationChannel(ch)\n"
-              "      startForeground(2, Notification.Builder(this, \"nav_bar\").setContentTitle(\"Franklin Nav Bar Active\").setSmallIcon(android.R.drawable.ic_menu_compass).build())\n"
-              "    }\n"
-              "    wm = getSystemService(WINDOW_SERVICE) as WindowManager\n"
-              "    barView = LayoutInflater.from(this).inflate(R.layout.bar, null)\n"
-              "    val params = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT)\n"
-              "    params.gravity = Gravity.BOTTOM\n"
-              "    barView.findViewById<View>(R.id.btn_back)?.setOnClickListener { startService(Intent(this, NavAccessibilityService::class.java).setAction(\"ACTION_BACK\")) }\n"
-              "    barView.findViewById<View>(R.id.btn_home)?.setOnClickListener { startService(Intent(this, NavAccessibilityService::class.java).setAction(\"ACTION_HOME\")) }\n"
-              "    barView.findViewById<View>(R.id.btn_recents)?.setOnClickListener { startService(Intent(this, NavAccessibilityService::class.java).setAction(\"ACTION_RECENTS\")) }\n"
-              "    wm.addView(barView, params)\n"
-              "  }\n"
-              "  override fun onDestroy() { super.onDestroy(); if (::barView.isInitialized) wm.removeView(barView) }\n"
-              "}\n"
+              f"package {pkg_name}\nimport android.app.Service\nimport android.content.Intent\nimport android.os.IBinder\n"
+              "class BarService : Service() { override fun onBind(intent: Intent?): IBinder? = null }\n"
           )
 
           manifest_file = "app/src/main/AndroidManifest.xml"
@@ -131,7 +113,7 @@ jobs:
         with:
           gradle-version: '8.7'
       - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: gradle assembleDebug --no-daemon
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
