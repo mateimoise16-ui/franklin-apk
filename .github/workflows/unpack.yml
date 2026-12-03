@@ -29,20 +29,6 @@ jobs:
           pkg_dir = os.path.dirname(main_kt)
           pkg_name = re.search(r"^package\s+(\S+)", open(main_kt).read(), re.M).group(1)
 
-          open("app/src/main/res/layout/bar.xml", "w").write(
-              "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
-              "<LinearLayout xmlns:android=\"http://android.com\" "
-              "android:layout_width=\"match_parent\" android:layout_height=\"48dp\" "
-              "android:background=\"#E61A2618\" android:orientation=\"horizontal\" android:gravity=\"center\">\n"
-              "  <TextView android:id=\"@+id/btn_recents\" android:layout_width=\"0dp\" android:layout_height=\"match_parent\" "
-              "android:layout_weight=\"1\" android:gravity=\"center\" android:text=\"☰\" android:textColor=\"#76E063\" android:textSize=\"22sp\" android:textStyle=\"bold\" />\n"
-              "  <TextView android:id=\"@+id/btn_home\" android:layout_width=\"0dp\" android:layout_height=\"match_parent\" "
-              "android:layout_weight=\"1\" android:gravity=\"center\" android:text=\"◉\" android:textColor=\"#98FF85\" android:textSize=\"26sp\" android:textStyle=\"bold\" />\n"
-              "  <TextView android:id=\"@+id/btn_back\" android:layout_width=\"0dp\" android:layout_height=\"match_parent\" "
-              "android:layout_weight=\"1\" android:gravity=\"center\" android:text=\"↩\" android:textColor=\"#76E063\" android:textSize=\"24sp\" android:textStyle=\"bold\" />\n"
-              "</LinearLayout>\n"
-          )
-
           os.makedirs("app/src/main/res/xml", exist_ok=True)
           open("app/src/main/res/xml/nav_accessibility.xml", "w").write(
               "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
@@ -70,25 +56,35 @@ jobs:
 
           open(f"{pkg_dir}/NavAccessibilityService.kt", "w").write(
               f"package {pkg_name}\n"
-              "import android.accessibilityservice.AccessibilityService\nimport android.graphics.PixelFormat\n"
-              "import android.view.Gravity\nimport android.view.LayoutInflater\nimport android.view.View\n"
-              "import android.view.WindowManager\nimport android.view.accessibility.AccessibilityEvent\n"
+              "import android.accessibilityservice.AccessibilityService\n"
+              "import android.graphics.Color\nimport android.graphics.PixelFormat\nimport android.graphics.Typeface\n"
+              "import android.view.Gravity\nimport android.view.View\nimport android.view.WindowManager\n"
+              "import android.view.accessibility.AccessibilityEvent\nimport android.widget.LinearLayout\nimport android.widget.TextView\n"
               "class NavAccessibilityService : AccessibilityService() {\n"
               "  private var wm: WindowManager? = null\n  private var barView: View? = null\n"
               "  override fun onAccessibilityEvent(event: AccessibilityEvent?) {}\n"
               "  override fun onInterrupt() {}\n"
               "  override fun onServiceConnected() {\n"
               "    super.onServiceConnected()\n"
-              "    wm = getSystemService(WINDOW_SERVICE) as WindowManager\n"
-              "    barView = LayoutInflater.from(this).inflate(R.layout.bar, null)\n"
-              "    val params = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT)\n"
-              "    params.gravity = Gravity.BOTTOM\n"
-              "    barView?.findViewById<View>(R.id.btn_back)?.setOnClickListener { performGlobalAction(GLOBAL_ACTION_BACK) }\n"
-              "    barView?.findViewById<View>(R.id.btn_home)?.setOnClickListener { performGlobalAction(GLOBAL_ACTION_HOME) }\n"
-              "    barView?.findViewById<View>(R.id.btn_recents)?.setOnClickListener { performGlobalAction(GLOBAL_ACTION_RECENTS) }\n"
-              "    wm?.addView(barView, params)\n"
+              "    try {\n"
+              "      wm = getSystemService(WINDOW_SERVICE) as WindowManager\n"
+              "      val d = resources.displayMetrics.density\n"
+              "      val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setBackgroundColor(Color.parseColor(\"#E61A2618\")) }\n"
+              "      fun btn(t: String, c: String, s: Float, act: Int) = TextView(this).apply {\n"
+              "        text = t; textSize = s; setTextColor(Color.parseColor(c)); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER\n"
+              "        layoutParams = LinearLayout.LayoutParams(0, (48 * d).toInt(), 1f)\n"
+              "        setOnClickListener { performGlobalAction(act) }\n"
+              "      }\n"
+              "      bar.addView(btn(\"☰\", \"#76E063\", 22f, GLOBAL_ACTION_RECENTS))\n"
+              "      bar.addView(btn(\"◉\", \"#98FF85\", 26f, GLOBAL_ACTION_HOME))\n"
+              "      bar.addView(btn(\"↩\", \"#76E063\", 24f, GLOBAL_ACTION_BACK))\n"
+              "      barView = bar\n"
+              "      val p = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, (48 * d).toInt(), WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT)\n"
+              "      p.gravity = Gravity.BOTTOM\n"
+              "      wm?.addView(barView, p)\n"
+              "    } catch (e: Exception) { e.printStackTrace() }\n"
               "  }\n"
-              "  override fun onDestroy() { super.onDestroy(); barView?.let { wm?.removeView(it) } }\n"
+              "  override fun onDestroy() { super.onDestroy(); try { barView?.let { wm?.removeView(it) } } catch (_: Exception) {} }\n"
               "}\n"
           )
 
@@ -98,7 +94,7 @@ jobs:
           )
 
           manifest_file = "app/src/main/AndroidManifest.xml"
-          m_txt = open(manifest_file).read()
+          m_txt = re.sub(r"android:label=\"[^\"]+\"", "android:label=\"Franklin Nav Bar\"", open(manifest_file).read())
           svc_xml = f"<service android:name=\"{pkg_name}.NavAccessibilityService\" android:permission=\"android.permission.BIND_ACCESSIBILITY_SERVICE\" android:exported=\"true\"><intent-filter><action android:name=\"android.accessibilityservice.AccessibilityService\" /></intent-filter><meta-data android:name=\"android.accessibilityservice\" android:resource=\"@xml/nav_accessibility\" /></service>\n</application>"
           open(manifest_file, "w").write(m_txt.replace("</application>", svc_xml))
           '
